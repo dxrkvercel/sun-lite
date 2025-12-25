@@ -96,16 +96,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (userData) {
           setUser({ ...userData, createdAt: userData.created_at || userData.createdAt });
         } else {
+          // Create profile if missing (auto-creation for Google login)
           const newUserProfile = {
             id: session.user.id,
             email: session.user.email || '',
-            nickname: session.user.user_metadata?.nickname || session.user.user_metadata?.full_name?.split(' ')[0] || 'Gamer' + Math.floor(Math.random() * 1000),
+            nickname: session.user.user_metadata?.nickname || 
+                      session.user.user_metadata?.full_name?.split(' ')[0] || 
+                      'Gamer' + Math.floor(Math.random() * 1000),
             balance: 0,
             role: UserRole.USER
           };
           const { error: insertError } = await supabase.from('users').insert([newUserProfile]);
           if (!insertError) setUser({ ...newUserProfile, createdAt: new Date().toISOString() } as any);
         }
+      } else {
+        setUser(null);
       }
 
       if (user?.role === UserRole.ADMIN) {
@@ -142,6 +147,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => subscription.unsubscribe();
   }, [fetchData]);
 
+  const googleLogin = async () => {
+    if (!dbConnected) return;
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({ 
+        provider: 'google', 
+        options: { 
+          // redirectTo: window.location.origin, // Bu Vercelda ba'zan null qaytaradi
+          redirectTo: `${window.location.protocol}//${window.location.host}`,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          }
+        } 
+      });
+      if (error) throw error;
+    } catch (err: any) {
+      addBroadcast('Google Login xatosi: ' + err.message, 'error');
+    }
+  };
+
   const login = async (email: string, pass: string) => {
     if (!dbConnected) {
       if (email === 'q@a' && pass === 'qazzaq') {
@@ -158,21 +183,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const register = async (email: string, nickname: string, pass: string) => {
     if (!dbConnected) return { success: false, message: 'Bazaga ulanish yo\'q.' };
-    const { data, error: authError } = await supabase.auth.signUp({ email, password: pass, options: { data: { nickname } } });
+    const { data, error: authError } = await supabase.auth.signUp({ 
+      email, 
+      password: pass, 
+      options: { data: { nickname } } 
+    });
     if (authError) return { success: false, message: authError.message };
     if (!data.user) return { success: false, message: 'User yaratilmadi.' };
-    const { error: dbError } = await supabase.from('users').insert([{ id: data.user.id, email, nickname, balance: 0, role: UserRole.USER }]);
+    
+    const { error: dbError } = await supabase.from('users').insert([{ 
+      id: data.user.id, 
+      email, 
+      nickname, 
+      balance: 0, 
+      role: UserRole.USER 
+    }]);
+    
     if (dbError) return { success: false, message: dbError.message };
     await fetchData();
     return { success: true };
-  };
-
-  const googleLogin = async () => {
-    if (!dbConnected) return;
-    await supabase.auth.signInWithOAuth({ 
-      provider: 'google', 
-      options: { redirectTo: window.location.origin } 
-    });
   };
 
   const logout = async () => {
@@ -183,10 +212,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const seedProducts = async () => {
     if (!dbConnected) return;
     try {
-      // 1. Clean existing to prevent ID conflicts
       await supabase.from('products').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      
-      // 2. Prepare data for Supabase (Remove hardcoded IDs to let UUID auto-gen)
       const productsToInsert = MOCK_PRODUCTS.map(({ id, ...rest }) => ({
         name: rest.name,
         description: rest.description,
@@ -195,10 +221,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         active: rest.active,
         tariffs: rest.tariffs
       }));
-
       const { error } = await supabase.from('products').insert(productsToInsert);
       if (error) throw error;
-      
       addBroadcast('Baza muvaffaqiyatli to\'ldirildi!', 'success');
       await fetchData();
     } catch (err: any) {

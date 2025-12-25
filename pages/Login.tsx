@@ -1,11 +1,11 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, UserPlus, Mail, Lock, ShieldCheck, Eye, EyeOff, User, ExternalLink, CheckSquare, Square, AlertCircle } from 'lucide-react';
+import { LogIn, UserPlus, Mail, Lock, ShieldCheck, Eye, EyeOff, User, ExternalLink, CheckSquare, Square, AlertCircle, HelpCircle, X } from 'lucide-react';
 
 export const Login: React.FC = () => {
-  const { login, register, googleLogin, addBroadcast } = useStore();
+  const { login, register, googleLogin, addBroadcast, user } = useStore();
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
@@ -15,15 +15,27 @@ export const Login: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showGoogleHelp, setShowGoogleHelp] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user) {
+      navigate('/');
+    }
+  }, [user, navigate]);
 
   const handleGoogleAuth = async () => {
     try {
       setLoading(true);
       setErrorMsg(null);
       await googleLogin();
+      // Supabase OAuth performs a redirect, so the remaining logic 
+      // is handled via the onAuthStateChange in StoreContext.
     } catch (err: any) {
       setErrorMsg('Google Login xatoligi: ' + err.message);
+      if (err.message.includes('403')) {
+        setShowGoogleHelp(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -81,7 +93,33 @@ export const Login: React.FC = () => {
         {errorMsg && (
           <div className="bg-rose-500/10 border border-rose-500/20 p-4 rounded-2xl flex items-start space-x-3 animate-shake">
             <AlertCircle className="text-rose-500 shrink-0" size={18} />
-            <p className="text-[10px] text-rose-200 font-bold uppercase tracking-wider">{errorMsg}</p>
+            <div className="space-y-1">
+              <p className="text-[10px] text-rose-200 font-bold uppercase tracking-wider">{errorMsg}</p>
+              {showGoogleHelp && (
+                <button 
+                  onClick={() => setShowGoogleHelp(true)} 
+                  className="text-[9px] text-emerald-400 underline uppercase font-bold"
+                >
+                  403 xatoligini tuzatish bo'yicha yordam
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {showGoogleHelp && (
+          <div className="bg-emerald-500/10 border border-emerald-500/20 p-5 rounded-2xl space-y-3 animate-fade-in relative">
+            <button onClick={() => setShowGoogleHelp(false)} className="absolute top-2 right-2 text-slate-500"><X size={14}/></button>
+            <div className="flex items-center space-x-2 text-emerald-400">
+               <HelpCircle size={16} />
+               <p className="text-[10px] font-bold uppercase">Google 403 xatoligini tuzatish:</p>
+            </div>
+            <ol className="text-[9px] text-slate-400 space-y-1 list-decimal pl-4 uppercase font-bold tracking-tight">
+               <li>Google Cloud Console -> OAuth Consent Screen bo'limiga o'ting.</li>
+               <li>"Test users" qismiga o'zingizning Google emailingizni qo'shing.</li>
+               <li>Yoki loyihani "Production" holatiga o'tkazing (Publish App).</li>
+               <li>Redirect URI: https://wkehzoueixczadffhttm.supabase.co/auth/v1/callback ekanligini tekshiring.</li>
+            </ol>
           </div>
         )}
 
@@ -174,7 +212,7 @@ export const Login: React.FC = () => {
             className="w-full bg-white text-slate-900 hover:bg-slate-100 py-3 rounded-full font-bold flex items-center justify-center space-x-3 transition-all shadow-lg"
           >
             <img src="https://www.google.com/favicon.ico" className="w-5 h-5" alt="Google" />
-            <span>Google orqali davom etish</span>
+            <span className="text-sm">Google orqali davom etish</span>
           </button>
         </div>
 
@@ -184,6 +222,7 @@ export const Login: React.FC = () => {
               setIsLogin(!isLogin);
               setEmail(''); setPassword(''); setConfirmPassword(''); setNickname('');
               setErrorMsg(null);
+              setShowGoogleHelp(false);
             }}
             className="text-emerald-50 text-[10px] font-bold uppercase tracking-[0.2em] hover:text-emerald-400 transition-colors bg-slate-800/50 px-4 py-2 rounded-full"
           >
